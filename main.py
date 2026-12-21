@@ -180,10 +180,15 @@ def check_and_update_notion():
                     }
                 }
             
-            if gd.time_to_beat_extra is not None and gd.time_to_beat_main is not None:
-                update_data['properties']['HLTB Hours'] = {
-                    "number": round(1/3*gd.time_to_beat_main + 2/3*gd.time_to_beat_extra, 1)
-                }
+            # HLTB reports 0 for times nobody has submitted
+            main, extra = gd.time_to_beat_main, gd.time_to_beat_extra
+            if main and extra:
+                hltb_hours = 1/3*main + 2/3*extra
+            else:
+                hltb_hours = main or extra
+
+            if hltb_hours:
+                update_data['properties']['HLTB Hours'] = {"number": round(hltb_hours, 1)}
 
         r_page_props = requests.patch(
             f"{NOTION_BASE_URL}/pages/{game['id']}",
