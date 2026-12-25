@@ -122,8 +122,9 @@ def check_and_update_notion():
                 return
             gd.fetch_data_by_name(title_list[0]['plain_text'])
 
-        else:
-            gd.fetch_data_by_steamid(rt[0]['plain_text'])
+        elif not gd.fetch_data_by_steamid(rt[0]['plain_text']):
+            fail_notion(game['id'])
+            return
 
         update_data = {
             "properties": {
@@ -416,9 +417,10 @@ class GameData:
 
     def fetch_data_by_steamid(self, steamid):
 
-        r = requests.get(f"http://store.steampowered.com/api/appdetails?appids={steamid}")
+        # The store hides region-locked games from IPs outside their regions, so ask the US store
+        r = requests.get(f"http://store.steampowered.com/api/appdetails?appids={steamid}&cc=us")
         if r.status_code != 200 or not r.json()[str(steamid)]['success']:
-            return False # TODO Handle error outside - update notion to "failed" status
+            return False
 
         data = r.json()[str(steamid)]['data']
 
