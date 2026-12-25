@@ -1,5 +1,5 @@
 import requests
-from datetime import datetime
+from datetime import datetime, timezone
 import json
 import time
 
@@ -54,7 +54,13 @@ def get_yt_id_by_name(name):
             fallback_scraping = True
 
     if fallback_scraping or config.YT_API_KEY == "":
-        results = YoutubeSearch(f'{name} Game Trailer', max_results=10).to_dict()
+        # The scraper breaks whenever YouTube serves anything but its usual results page,
+        # and a missing trailer should not stop the rest of the game from loading
+        try:
+            results = YoutubeSearch(f'{name} Game Trailer', max_results=10).to_dict()
+        except Exception as e:
+            print(f"YouTube scraping failed for {name}: {e!r}")
+            return None
         if len(results) > 0:
             return results[0]['id']
 
@@ -540,7 +546,7 @@ class GameData:
 
                 # Plain Meta Data
                 if 'first_release_date' in igdb_game.keys():
-                    self.release_date = datetime.utcfromtimestamp(int(igdb_game['first_release_date'])).strftime('%d %b %Y')
+                    self.release_date = datetime.fromtimestamp(int(igdb_game['first_release_date']), timezone.utc).strftime('%d %b %Y')
                 if 'summary' in igdb_game.keys():
                     self.igdb_description = igdb_game['summary']
 
