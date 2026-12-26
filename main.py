@@ -1,7 +1,9 @@
 import requests
 from datetime import datetime, timezone
 import json
+import re
 import time
+import traceback
 
 from howlongtobeatpy import HowLongToBeat
 import googleapiclient.discovery, googleapiclient.errors
@@ -121,14 +123,21 @@ def check_and_update_notion():
     for game in r_db.json()['results']:
         gd = GameData()
         rt = game['properties']['SteamID']['rich_text']
-        if len(rt) == 0 or not rt[0]['plain_text'].isdigit():
-            title_list = game['properties']['Name']['title']
-            if len(title_list) == 0:  # failure state
+        try:
+            if len(rt) == 0 or not rt[0]['plain_text'].isdigit():
+                title_list = game['properties']['Name']['title']
+                if len(title_list) == 0:  # failure state
+                    fail_notion(game['id'])
+                    return
+                gd.fetch_data_by_name(title_list[0]['plain_text'])
+
+            elif not gd.fetch_data_by_steamid(rt[0]['plain_text']):
                 fail_notion(game['id'])
                 return
-            gd.fetch_data_by_name(title_list[0]['plain_text'])
-
-        elif not gd.fetch_data_by_steamid(rt[0]['plain_text']):
+        # Any of the APIs can answer unexpectedly; a game that fails must not stay first in the queue
+        except Exception:
+            print(f"Fetching data failed for {game['url']}")
+            traceback.print_exc()
             fail_notion(game['id'])
             return
 
@@ -389,6 +398,7 @@ class GameData:
     def __init__(self):
 
         self.name = None
+        self.steam_release_year = None
         self.steamgrid_id = None
 
         # Image Data (Steam or SteamGrid)
@@ -431,6 +441,9 @@ class GameData:
         data = r.json()[str(steamid)]['data']
 
         self.name = cleanup_name(data['name'])
+        # Dates look like "Sep 12, 2025", but unreleased games have "Coming soon" or "Q1 2026"
+        year = re.search(r'\d{4}', data.get('release_date', {}).get('date', ''))
+        self.steam_release_year = int(year.group()) if year else None
         self.front = data['header_image']
         self.hero = f"https://steamcdn-a.akamaihd.net/steam/apps/{steamid}/library_hero.jpg"
 
@@ -516,7 +529,9 @@ class GameData:
             results = HowLongToBeat().search(strip_non_ascii(self.name).lower().title())
 
         if results:
-            hltb = max(results, key=lambda element: element.similarity)
+            # A name can match several HLTB entries, e.g. "Gloomy Eyes" is both a game and a VR short
+            same_year = [e for e in results if self.steam_release_year and e.release_world == self.steam_release_year]
+            hltb = max(same_year or results, key=lambda element: element.similarity)
 
             self.time_to_beat_weblink = hltb.game_web_link
             self.time_to_beat_main = hltb.main_story
