@@ -44,6 +44,14 @@ def cleanup_name(name):
     return name.replace(u"®", u"").replace(u"™", u"")
 
 
+# HLTB only finds titles containing every search word, so store additions like
+# "Chernobylite Complete Edition" or "Donkey Kong: Bananza" find nothing
+def strip_store_suffixes(name):
+    name = re.sub(r'\(.*?\)|\[.*?\]', ' ', name).split(' - ')[0]
+    edition_words = {'edition', 'deluxe', 'complete', 'definitive', 'enhanced', 'ultimate', 'goty', 'plus'}
+    return ' '.join(w for w in re.sub(r'[^\w\s]', ' ', name).split() if w.lower() not in edition_words)
+
+
 def get_yt_id_by_name(name):
     fallback_scraping = False
     if config.YT_API_KEY != "":
@@ -517,16 +525,13 @@ class GameData:
     def __fetch_meta_data(self):
 
         # HLTB
-        results = HowLongToBeat().search(self.name)
-
-        if not results:
-            results = HowLongToBeat().search(strip_non_ascii(self.name))
-
-        if not results:
-            results = HowLongToBeat().search(self.name.lower().title())
-
-        if not results:
-            results = HowLongToBeat().search(strip_non_ascii(self.name).lower().title())
+        queries = [self.name, strip_non_ascii(self.name), self.name.lower().title(),
+                   strip_non_ascii(self.name).lower().title(), strip_store_suffixes(self.name)]
+        results = None
+        for query in dict.fromkeys(queries):
+            results = HowLongToBeat().search(query)
+            if results:
+                break
 
         if results:
             # A name can match several HLTB entries, e.g. "Gloomy Eyes" is both a game and a VR short
